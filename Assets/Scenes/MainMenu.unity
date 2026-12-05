@@ -844,7 +844,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4a5868186acbc1a4da324d71054c6703, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  gameSceneName: Scene_Attic
+  gameSceneName: DialogScene2
 --- !u!4 &939298941
 Transform:
   m_ObjectHideFlags: 0
