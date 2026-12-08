@@ -9,6 +9,9 @@ public class InventoryManager : MonoBehaviour
     public GameObject bagPanel;
     public GameObject dimOverlay;
 
+    [Header("背包入口按钮（点到残页后才显示）")]
+    public GameObject bagButton;
+
     [Header("背包缩略图槽位（按顺序拖入）")]
     public List<GameObject> bagSlots = new List<GameObject>();
 
@@ -19,6 +22,14 @@ public class InventoryManager : MonoBehaviour
     {
         Instance = this;
         if (bagPanel != null) bagPanel.SetActive(false);
+
+        // 背包入口：Inspector 没拖就按名字找，开局先隐藏，等点到残页再显示
+        if (bagButton == null)
+        {
+            var found = GameObject.Find("BagButton");
+            if (found != null) bagButton = found;
+        }
+        if (bagButton != null) bagButton.SetActive(false);
     }
 
     // 拾取时登记（已收集过不会重复）
@@ -28,6 +39,16 @@ public class InventoryManager : MonoBehaviour
         {
             collectedPages.Add(id, text);
             RefreshBagUI();
+            // 注意：背包入口不在收集时显示，改为独白播完后由 RevealBagButton() 显示
+        }
+    }
+
+    // 独白播完后调用：此时才让背包入口出现（背包里至少要有一张残页）
+    public void RevealBagButton()
+    {
+        if (collectedPages.Count > 0 && bagButton != null)
+        {
+            bagButton.SetActive(true);
         }
     }
 
