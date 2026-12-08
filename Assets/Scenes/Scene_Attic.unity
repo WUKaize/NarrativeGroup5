@@ -3974,10 +3974,19 @@ MonoBehaviour:
   dialogText: {fileID: 1324318549}
   dimOverlay: {fileID: 460430884}
   btnNext: {fileID: 2140485581}
-  typeSpeed: 0.1
   character1Image: {fileID: 1770329447}
   characterSpriteName: lsy2
+  typeSpeed: 0.1
   typewriter: {fileID: 0}
+  typeSoundClip: {fileID: 0}
+  typeSoundClipPath: Audio/Vocal/keyboardTyping
+  typeSoundVolume: 0.35
+  typeSoundLoopWhileTyping: 1
+  ambienceClip: {fileID: 0}
+  ambienceClipPath: Audio/Vocal/virtual_vibes-clock-ticking-sound-hd-379471
+  ambienceVolume: 0.25
+  ambienceFadeOutSeconds: 0.35
+  ambienceFadeInSeconds: 0.8
 --- !u!4 &1995991595
 Transform:
   m_ObjectHideFlags: 0
@@ -4006,8 +4015,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   bagPanel: {fileID: 1210462262}
-  bagButton: {fileID: 435393053}
   dimOverlay: {fileID: 460430884}
+  bagButton: {fileID: 435393053}
   bagSlots:
   - {fileID: 558853347}
   - {fileID: 1810538666}

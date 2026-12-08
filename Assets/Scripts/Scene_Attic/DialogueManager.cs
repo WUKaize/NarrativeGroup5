@@ -23,7 +23,23 @@ public class DialogueManager : MonoBehaviour
 
     [Header("打字机")]
     public float typeSpeed = 0.06f;
-    public SceneTypewriter typewriter;   // 独立的打字机组件
+    public SceneTypewriter typewriter;             // 独立的打字机组件
+
+    [Header("打字音效（独白逐字时响）")]
+    public AudioClip typeSoundClip;                // 留空自动加载下面的默认音效
+    public string typeSoundClipPath = "Audio/Vocal/keyboardTyping";
+    [Range(0f, 1f)] public float typeSoundVolume = 0.35f;
+    public bool typeSoundLoopWhileTyping = true;   // true=打字期间持续响一次；false=按间隔短响
+
+    [Header("场景环境音（钟表滴答：只在自由探索时响）")]
+    public AudioClip ambienceClip;                 // 留空自动加载下面的默认音效
+    public string ambienceClipPath = "Audio/Vocal/virtual_vibes-clock-ticking-sound-hd-379471";
+    [Range(0f, 1f)] public float ambienceVolume = 0.25f;
+    public float ambienceFadeOutSeconds = 0.35f;   // 打开残页/对话时淡出的时长
+    public float ambienceFadeInSeconds = 0.8f;     // 关掉残页/对话后淡入的时长
+
+    private AudioSource ambienceSource;
+    private float ambienceCurrentVolume;
 
     private List<string> lines;
     private int index;
@@ -43,6 +59,11 @@ public class DialogueManager : MonoBehaviour
                 typewriter = gameObject.AddComponent<SceneTypewriter>();
             }
         }
+
+        // 把 Inspector 上填的打字音效参数，转交给打字机组件
+        ApplyTypeSoundSettings();
+
+        InitAmbience();
 
         // 自动找立绘：Inspector 没拖时，按名字在场景里找 character1Image
         if (character1Image == null)
@@ -75,6 +96,76 @@ public class DialogueManager : MonoBehaviour
         {
             character1Image.transform.SetSiblingIndex(dialogPanel.transform.GetSiblingIndex());
         }
+    }
+
+    // 把 Inspector 上填好的打字音效参数交给打字机（打字机是运行时自动加的，Inspector 里看不到它）
+    void ApplyTypeSoundSettings()
+    {
+        if (typewriter == null) return;
+
+        if (typeSoundClip == null && !string.IsNullOrEmpty(typeSoundClipPath))
+        {
+            typeSoundClip = Resources.Load<AudioClip>(typeSoundClipPath);
+        }
+
+        typewriter.typeSfx = typeSoundClip;
+        typewriter.sfxVolume = typeSoundVolume;
+        typewriter.loopWhileTyping = typeSoundLoopWhileTyping;
+    }
+
+    // 初始化环境音：单独一个 AudioSource，循环播放，音量从 0 淡入
+    void InitAmbience()
+    {
+        if (ambienceClip == null && !string.IsNullOrEmpty(ambienceClipPath))
+        {
+            ambienceClip = Resources.Load<AudioClip>(ambienceClipPath);
+        }
+
+        if (ambienceClip == null)
+        {
+            Debug.LogWarning("未找到环境音: Resources/" + ambienceClipPath);
+            return;
+        }
+
+        ambienceSource = gameObject.AddComponent<AudioSource>();
+        ambienceSource.clip = ambienceClip;
+        ambienceSource.loop = true;
+        ambienceSource.playOnAwake = false;
+        ambienceSource.spatialBlend = 0f;   // 2D
+        ambienceSource.volume = 0f;
+        ambienceSource.Play();
+
+        ambienceCurrentVolume = 0f;
+    }
+
+    void Update()
+    {
+        UpdateAmbienceVolume();
+    }
+
+    // 残页 / 独白 / 背包，任意一个开着 → 环境音淡出到 0；都关着 → 淡回正常音量
+    void UpdateAmbienceVolume()
+    {
+        if (ambienceSource == null) return;
+
+        float target = IsReadingPanelOpen() ? 0f : ambienceVolume;
+
+        float seconds = target > ambienceCurrentVolume ? ambienceFadeInSeconds : ambienceFadeOutSeconds;
+        if (seconds < 0.01f) seconds = 0.01f;
+
+        float step = (ambienceVolume / seconds) * Time.unscaledDeltaTime;
+        ambienceCurrentVolume = Mathf.MoveTowards(ambienceCurrentVolume, target, step);
+        ambienceSource.volume = ambienceCurrentVolume;
+    }
+
+    bool IsReadingPanelOpen()
+    {
+        if (pagePanel != null && pagePanel.activeInHierarchy) return true;
+        if (dialogPanel != null && dialogPanel.activeInHierarchy) return true;
+        if (InventoryManager.Instance != null &&
+            InventoryManager.Instance.bagPanel != null &&
+            InventoryManager.Instance.bagPanel.activeInHierarchy) return true;
+        return false;
     }
 
     void Start()
