@@ -36,6 +36,12 @@ public class GameSettingsAndPause : MonoBehaviour
     bool settingsFromPause;   // 设置面板是不是从暂停面板打开的
     bool built;
 
+    // 截图存档：按 ESC 的那一刻先抓下"没有暂停 UI 的游玩画面"，
+    // 玩家在点「保存游戏」时把这张图写进存档
+    byte[] pendingScreenshotBytes;
+    Text saveHintText;        // 「已保存」短暂提示（暂停面板上）
+    GameObject settingsSaveBtn;  // 设置面板里的「保存游戏」按钮（主菜单下隐藏）
+
     // ---------------- 启动入口：每个场景加载后自动跑一次 ----------------
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -70,6 +76,7 @@ public class GameSettingsAndPause : MonoBehaviour
 
         EnsureEventSystem();
         BuildBrightnessLayer();
+        BuildSaveHint();
         BuildSettingsPanel();
         BuildPausePanel();
 
@@ -95,7 +102,63 @@ public class GameSettingsAndPause : MonoBehaviour
         if (pauseRoot != null && pauseRoot.activeSelf)
             ResumeGame();
         else
+        {
+            // 即将打开暂停面板：先抓一张"没有暂停 UI 遮罩"的游玩画面，
+            // 供「保存游戏」使用（否则存下来的会是灰蒙蒙的暂停画面）
+            CaptureGameplayScreenshot();
             PauseGame();
+        }
+    }
+
+    // 抓取当前游玩画面 → 编码成 PNG 字节缓存起来（不落盘，点保存时才写）
+    void CaptureGameplayScreenshot()
+    {
+        pendingScreenshotBytes = null;
+        try
+        {
+            Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (tex == null) return;
+            pendingScreenshotBytes = tex.EncodeToPNG();
+            Destroy(tex);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[SAVE] 抓取游玩画面失败: " + e.Message);
+        }
+    }
+
+    // 「保存游戏」按钮：把缓存的游玩画面 + 当前场景名写进存档
+    void SaveGame()
+    {
+        if (GameProgress.Instance == null)
+        {
+            ShowSaveHint("存档组件未就绪");
+            return;
+        }
+
+        // 若缓存为空（例如直接从设置面板点保存），现场再抓一张
+        if (pendingScreenshotBytes == null || pendingScreenshotBytes.Length == 0)
+            CaptureGameplayScreenshot();
+
+        string sceneName = SceneManager.GetActiveScene().name;
+        GameProgress.Instance.SaveSnapshot(pendingScreenshotBytes, sceneName);
+        ShowSaveHint("已保存游玩画面");
+    }
+
+    // 短暂显示保存提示（用未缩放时间，暂停时也能走）
+    void ShowSaveHint(string msg)
+    {
+        if (saveHintText == null) return;
+        saveHintText.text = msg;
+        saveHintText.gameObject.SetActive(true);
+        StopCoroutine("HideSaveHintLater");
+        StartCoroutine(HideSaveHintLater());
+    }
+
+    System.Collections.IEnumerator HideSaveHintLater()
+    {
+        yield return new WaitForSecondsRealtime(2f);
+        if (saveHintText != null) saveHintText.gameObject.SetActive(false);
     }
 
     bool IsMenuScene()
@@ -112,6 +175,8 @@ public class GameSettingsAndPause : MonoBehaviour
     void ShowSettings(bool fromPause)
     {
         settingsFromPause = fromPause;
+        // 设置面板里也放一个「保存游戏」：只在游戏场景中显示（主菜单下没有游玩画面可存）
+        if (settingsSaveBtn != null) settingsSaveBtn.SetActive(!IsMenuScene());
         if (settingsRoot != null) settingsRoot.SetActive(true);
     }
 
@@ -216,6 +281,28 @@ public class GameSettingsAndPause : MonoBehaviour
         brightnessDim = img;
     }
 
+    // 「已保存」提示放在最高层画布：无论从暂停面板还是设置面板点保存都能看见
+    void BuildSaveHint()
+    {
+        var canvas = MakeCanvas("SaveHintCanvas", 230);
+        var go = new GameObject("SaveHintText", typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(canvas.transform, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.sizeDelta = new Vector2(600f, 60f);
+        rt.anchoredPosition = new Vector2(0f, 120f);
+        saveHintText = go.GetComponent<Text>();
+        saveHintText.font = GetFont();
+        saveHintText.fontSize = 28;
+        saveHintText.alignment = TextAnchor.MiddleCenter;
+        saveHintText.color = new Color(0.62f, 0.86f, 0.58f);
+        saveHintText.raycastTarget = false;
+        saveHintText.text = "";
+        go.SetActive(false);
+    }
+
     void BuildSettingsPanel()
     {
         var canvas = MakeCanvas("SettingsCanvas", 220);
@@ -255,6 +342,11 @@ public class GameSettingsAndPause : MonoBehaviour
             ApplyBrightness(v);
         });
 
+        // 保存游戏按钮（游戏场景才显示，主菜单下由 ShowSettings 隐藏）
+        var saveBtn = NewButton(panel.transform, "SaveBtn", "保 存 游 戏", new Vector2(0f, -85f), new Vector2(300f, 60f),
+            new Color(0.34f, 0.44f, 0.32f), SaveGame);
+        settingsSaveBtn = saveBtn.gameObject;
+
         // 返回按钮
         NewButton(panel.transform, "BackBtn", "返 回", new Vector2(0f, -150f), new Vector2(220f, 62f),
             new Color(0.55f, 0.42f, 0.26f), () =>
@@ -275,17 +367,20 @@ public class GameSettingsAndPause : MonoBehaviour
         pauseRoot = root.gameObject;
 
         var panel = NewImage(root.transform, "Panel", new Color(0.12f, 0.10f, 0.08f, 0.96f), true);
-        Center(panel.rectTransform, new Vector2(560f, 440f));
+        Center(panel.rectTransform, new Vector2(560f, 540f));
         NewText(panel.transform, "Title", "已 暂 停  /  PAUSED", 36, TextAnchor.MiddleCenter,
-            new Vector2(0f, 150f), new Vector2(500f, 54f), new Color(0.93f, 0.85f, 0.7f));
+            new Vector2(0f, 200f), new Vector2(500f, 54f), new Color(0.93f, 0.85f, 0.7f));
 
-        NewButton(panel.transform, "ResumeBtn", "继续游戏", new Vector2(0f, 60f), new Vector2(360f, 64f),
+        NewButton(panel.transform, "ResumeBtn", "继续游戏", new Vector2(0f, 112f), new Vector2(360f, 64f),
             new Color(0.55f, 0.42f, 0.26f), ResumeGame);
 
-        NewButton(panel.transform, "SettingsBtn", "设 置", new Vector2(0f, -22f), new Vector2(360f, 64f),
+        NewButton(panel.transform, "SaveBtn", "保 存 游 戏", new Vector2(0f, 30f), new Vector2(360f, 64f),
+            new Color(0.34f, 0.44f, 0.32f), SaveGame);
+
+        NewButton(panel.transform, "SettingsBtn", "设 置", new Vector2(0f, -52f), new Vector2(360f, 64f),
             new Color(0.40f, 0.33f, 0.24f), () => ShowSettings(true));
 
-        NewButton(panel.transform, "MainMenuBtn", "退出到主菜单", new Vector2(0f, -104f), new Vector2(360f, 64f),
+        NewButton(panel.transform, "MainMenuBtn", "退出到主菜单", new Vector2(0f, -134f), new Vector2(360f, 64f),
             new Color(0.32f, 0.24f, 0.18f), QuitToMainMenu);
 
         pauseRoot.SetActive(false);

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -18,6 +20,15 @@ public class GameProgress : MonoBehaviour
     const string KeyScene = "gp_scene";
     const string KeyIds = "gp_ids";
     const string KeyTextPrefix = "gp_text_";
+    const string KeySaveTime = "gp_save_time";   // 上次手动存档的时间文字
+    const string KeySnapScene = "gp_snap_scene"; // 截图存档所在场景（独立于自动检查点）
+
+    // 存档截图：写到持久化目录（各平台可写），文件名固定
+    const string ScreenshotFileName = "gp_save_screenshot.png";
+    public string ScreenshotPath
+    {
+        get { return Path.Combine(Application.persistentDataPath, ScreenshotFileName); }
+    }
 
     // 已收集残页（唯一数据源）
     public Dictionary<string, string> pages = new Dictionary<string, string>();
@@ -106,6 +117,78 @@ public class GameProgress : MonoBehaviour
         return fromRes;
     }
 
+    // ---------------- 截图存档 ----------------
+
+    // ESC 菜单「保存游戏」调用：把当前游玩画面截图存下来，并记录存档点/时间。
+    // pngBytes 由 ScreenCapture.CaptureScreenshotAsTexture() 编码而来。
+    public void SaveSnapshot(byte[] pngBytes, string sceneName)
+    {
+        if (pngBytes != null && pngBytes.Length > 0)
+        {
+            try
+            {
+                File.WriteAllBytes(ScreenshotPath, pngBytes);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SAVE] 截图写入失败: " + e.Message);
+            }
+        }
+
+        // 截图存档的地点单独记一份，不受 OnSceneLoaded 自动检查点覆盖
+        if (!string.IsNullOrEmpty(sceneName))
+        {
+            checkpointScene = sceneName;
+            PlayerPrefs.SetString(KeySnapScene, sceneName);
+        }
+        PlayerPrefs.SetString(KeySaveTime, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Save();
+        Debug.Log("[SAVE] 已保存游玩画面 → " + sceneName);
+    }
+
+    // 读取存档截图为 Sprite（读取存档面板显示用）；没有截图返回 null
+    public Sprite LoadScreenshotSprite()
+    {
+        string path = ScreenshotPath;
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            byte[] data = File.ReadAllBytes(path);
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(data)) { UnityEngine.Object.Destroy(tex); return null; }
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            return sprite;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[SAVE] 截图读取失败: " + e.Message);
+            return null;
+        }
+    }
+
+    public bool HasScreenshotSave
+    {
+        get { return File.Exists(ScreenshotPath); }
+    }
+
+    public string SaveTimeText
+    {
+        get { return PlayerPrefs.GetString(KeySaveTime, ""); }
+    }
+
+    // 截图存档记录的场景（读取存档时回到这里）；没有则回退到自动检查点
+    public string SnapshotScene
+    {
+        get
+        {
+            string snap = PlayerPrefs.GetString(KeySnapScene, "");
+            return string.IsNullOrEmpty(snap) ? SavedScene : snap;
+        }
+    }
+
     // ---------------- 存 / 读 ----------------
     public void Save()
     {
@@ -150,7 +233,19 @@ public class GameProgress : MonoBehaviour
 
         PlayerPrefs.DeleteKey(KeyIds);
         PlayerPrefs.DeleteKey(KeyScene);
+        PlayerPrefs.DeleteKey(KeySaveTime);
+        PlayerPrefs.DeleteKey(KeySnapScene);
         PlayerPrefs.Save();
+
+        // 删除旧的存档截图
+        try
+        {
+            if (File.Exists(ScreenshotPath)) File.Delete(ScreenshotPath);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[SAVE] 删除旧截图失败: " + e.Message);
+        }
 
         pages.Clear();
         thumbs.Clear();

@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.SceneManagement;
 using TMPro;
 using UnityEngine.UI;
 
@@ -16,6 +17,10 @@ public class DialogueManager : MonoBehaviour
     [Header("通用")]
     public GameObject dimOverlay;
     public GameObject btnNext;
+
+    [Header("退出按钮（最后一句独白输出完后出现，点击返回上一场景）")]
+    public GameObject exitButton;                       // 场景里的 ExitButton，没拖会自动按名字找
+    public string exitReturnScene = "corridor";         // 点击后跳转到的场景名（不带 .unity）
 
     [Header("立绘（独白时一起出现）")]
     public Image character1Image;                  // 场景里的立绘 Image，没拖会自动找
@@ -47,6 +52,11 @@ public class DialogueManager : MonoBehaviour
 
     // ===== 背包用：当前是不是在"重看背包残页"模式 =====
     private bool viewingFromInventory = false;
+
+    // 退出按钮的"基准"状态：外部场景（没开任何面板）时是否该显示。
+    // 实际显示 = exitAllowedInWorld && 当前没有任何面板打开（残页/独白/背包）。
+    private bool exitAllowedInWorld = false;
+
 
     void Awake()
     {
@@ -95,6 +105,13 @@ public class DialogueManager : MonoBehaviour
         if (character1Image != null && dialogPanel != null)
         {
             character1Image.transform.SetSiblingIndex(dialogPanel.transform.GetSiblingIndex());
+        }
+
+        // 自动找退出按钮：Inspector 没拖时，按名字在场景里找
+        if (exitButton == null)
+        {
+            var found = GameObject.Find("ExitButton");
+            if (found != null) exitButton = found;
         }
     }
 
@@ -168,6 +185,14 @@ public class DialogueManager : MonoBehaviour
         return false;
     }
 
+    // 退出按钮只在"外部场景"显示：打开背包、看残页、看独白时一律隐藏，
+    // 关掉面板后再恢复。供 InventoryManager 打开/关闭背包时调用。
+    public void RefreshExitButton()
+    {
+        if (exitButton == null) return;
+        exitButton.SetActive(exitAllowedInWorld && !IsReadingPanelOpen());
+    }
+
     void Start()
     {
         if (pagePanel != null) pagePanel.SetActive(false);
@@ -175,6 +200,15 @@ public class DialogueManager : MonoBehaviour
         if (dimOverlay != null) dimOverlay.SetActive(false);
         if (btnNext != null) btnNext.SetActive(false);
         if (character1Image != null) character1Image.gameObject.SetActive(false);
+
+        // 从走廊返回、且本场景残页都已经捡过 → 允许"退出阁楼"按钮（外部场景可见），
+        // 不用让玩家再点残页、重看一遍独白动画才能出去
+        InventoryManager inv = InventoryManager.Instance;
+        exitAllowedInWorld = inv != null && inv.AllWorldPagesCollected();
+        RefreshExitButton();
+
+        // 有存档残页时背包入口直接可用（Awake 里已处理一次，这里再确认一次更稳）
+        if (inv != null) inv.RevealBagButton();
     }
 
     // 场景里点小残页：完整序列（残页 + 独白）
@@ -183,16 +217,20 @@ public class DialogueManager : MonoBehaviour
         viewingFromInventory = false;
         lines = contentLines;
         index = 0;
+        if (exitButton != null) exitButton.SetActive(false);
         if (dimOverlay != null) dimOverlay.SetActive(true);
         ShowCurrentLine();
     }
 
     // 背包里点缩略图：只看残页文字，不跑独白序列
+    // 关键：背包里看残页也属于"面板打开"，必须把退出按钮藏起来，
+    // 否则它会和底部"继续"按钮重合（尤其从走廊回来后退出按钮已常驻）
     public void OpenPageFromInventory(string pageText)
     {
         viewingFromInventory = true;
         lines = new List<string> { "[PAGE] " + pageText };
         index = 0;
+        if (exitButton != null) exitButton.SetActive(false);
         if (dimOverlay != null) dimOverlay.SetActive(true);
         ShowCurrentLine();
     }
@@ -294,10 +332,39 @@ public class DialogueManager : MonoBehaviour
         paperText.text = "";
         dialogText.text = "";
 
+        // ===== 背包里看残页：点"继续"→ 关掉当前残页内容，回到背包界面 =====
+        // 让玩家可以接着看已收取的其它残页，而不是直接跳回场景外
+        if (viewingFromInventory)
+        {
+            viewingFromInventory = false;
+            if (InventoryManager.Instance != null)
+            {
+                InventoryManager.Instance.OpenBag();   // 内部会刷新槽位 + 隐藏退出按钮
+            }
+            return;
+        }
+
+        // 场景里点残页：整段序列（残页+独白）播完 → 解锁退出按钮（外部场景可见）
+        exitAllowedInWorld = true;
+
+        // 面板已全部关闭 → 按基准状态恢复退出按钮
+        RefreshExitButton();
+
         // 整段对话（残页+独白）播完，才让背包入口图标出现
         if (InventoryManager.Instance != null)
         {
             InventoryManager.Instance.RevealBagButton();
         }
+    }
+
+    // 绑定到 ExitButton 的 OnClick：返回上一场景
+    public void OnClickExit()
+    {
+        if (string.IsNullOrEmpty(exitReturnScene))
+        {
+            Debug.LogWarning("未设置退出目标场景 exitReturnScene");
+            return;
+        }
+        SceneManager.LoadScene(exitReturnScene);
     }
 }
