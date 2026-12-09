@@ -234,10 +234,12 @@ public class DialogueManager : MonoBehaviour
         }
         else
         {
-            // 默认：不用打字机，一次性显示，立绘隐藏
-            ShowText(dialogText, raw.Trim(), false);
+            // 兜底：忘记写 [DIALOG] 前缀的独白，一律当作独白处理
+            // （以前这里不关残页面板，导致"空的大残页 + 底部独白"同时出现）
+            ShowText(dialogText, raw.Trim(), true);
             if (dialogPanel != null) dialogPanel.SetActive(true);
-            if (character1Image != null) character1Image.gameObject.SetActive(false);
+            if (pagePanel != null) pagePanel.SetActive(false);
+            if (character1Image != null) character1Image.gameObject.SetActive(true);
             waitingForPage = false;
         }
     }

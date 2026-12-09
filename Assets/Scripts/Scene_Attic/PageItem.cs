@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 using System.Collections.Generic;
 
 [System.Serializable]
@@ -25,9 +26,23 @@ public class PageItem : MonoBehaviour
         foreach (var line in dialogueLines)
             list.Add(line.content);
 
-        // 登记进背包（把这条残页的 [PAGE] 文本存下来）
+        // 登记进背包（把这条残页的 [PAGE] 文本 + 它自己的图片一起存下来）
         string pageText = ExtractPageText();
-        InventoryManager.Instance.AddPage(pageId, pageText);
+
+        var inv = InventoryManager.Instance;
+        if (inv == null) inv = FindObjectOfType<InventoryManager>();
+
+        if (inv != null)
+        {
+            // 缩略图直接用这枚残页身上那张图：捡到什么，背包里就显示什么
+            Image selfImage = GetComponent<Image>();
+            Sprite thumb = (selfImage != null) ? selfImage.sprite : null;
+            inv.AddPage(pageId, pageText, thumb);
+        }
+        else
+        {
+            Debug.LogWarning("[BAG] 场景里找不到 InventoryManager，残页没能登记进背包");
+        }
 
         dialogueManager.OpenPageSequence(list);
         gameObject.SetActive(false);

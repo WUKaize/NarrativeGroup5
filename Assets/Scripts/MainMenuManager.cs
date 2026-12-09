@@ -5,19 +5,21 @@ using UnityEngine.SceneManagement;
 public class MainMenuManager : MonoBehaviour
 {
     [Header("跳转设置")]
-    [SerializeField] private string gameSceneName = "Attic";
+    [SerializeField] private string gameSceneName = "Scene_Attic";
 
-    // 点击"翻开档案"
+    // 点击"翻开档案"：新游戏（清空上一次的收集/存档点）
     public void StartGame()
     {
+        if (GameProgress.Instance != null) GameProgress.Instance.ResetAll();
+
         // 调用淡入淡出工具，跳转游戏场景
         SceneFader.Instance.LoadScene(gameSceneName);
     }
 
-    // 点击"读取存档"（占位）
+    // 点击"读取存档"：打开存档面板（看已收集的残页 / 继续游戏）
     public void LoadGame()
     {
-        Debug.Log("存档功能开发中");
+        MainMenuSavePanel.OpenSavePanel();
     }
 
     // 点击"设置"（占位）
