@@ -22,6 +22,8 @@ public class GameProgress : MonoBehaviour
     const string KeyTextPrefix = "gp_text_";
     const string KeySaveTime = "gp_save_time";   // 上次手动存档的时间文字
     const string KeySnapScene = "gp_snap_scene"; // 截图存档所在场景（独立于自动检查点）
+    const string KeyHasKey = "gp_has_key";       // 是否已拾取走廊里的钥匙（进背包）
+    const string KeyAttic3Open = "gp_attic3_open"; // 阁楼（三）的门是否已被钥匙打开过
 
     // 存档截图：写到持久化目录（各平台可写），文件名固定
     const string ScreenshotFileName = "gp_save_screenshot.png";
@@ -41,6 +43,21 @@ public class GameProgress : MonoBehaviour
 
     // 本次运行是否真的进过游戏场景（用来控制主菜单「继续游戏」第一屏不显示）
     public bool enteredGameThisSession = false;
+
+    // ---------- 走廊钥匙 / 阁楼（三）的门 ----------
+    // hasKey        : 是否已经把走廊里的钥匙捡进背包
+    // attic3Unlocked: 阁楼（三）的门是否已经被钥匙打开过（之后点门就能直接进）
+    public bool hasKey
+    {
+        get { return PlayerPrefs.GetInt(KeyHasKey, 0) == 1; }
+        set { PlayerPrefs.SetInt(KeyHasKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    public bool attic3Unlocked
+    {
+        get { return PlayerPrefs.GetInt(KeyAttic3Open, 0) == 1; }
+        set { PlayerPrefs.SetInt(KeyAttic3Open, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
 
     public bool HasSave
     {
@@ -235,6 +252,8 @@ public class GameProgress : MonoBehaviour
         PlayerPrefs.DeleteKey(KeyScene);
         PlayerPrefs.DeleteKey(KeySaveTime);
         PlayerPrefs.DeleteKey(KeySnapScene);
+        PlayerPrefs.DeleteKey(KeyHasKey);
+        PlayerPrefs.DeleteKey(KeyAttic3Open);
         PlayerPrefs.Save();
 
         // 删除旧的存档截图
