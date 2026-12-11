@@ -103,14 +103,43 @@ public class GameSettingsAndPause : MonoBehaviour
             ResumeGame();
         else
         {
-            // 即将打开暂停面板：先抓一张"没有暂停 UI 遮罩"的游玩画面，
-            // 供「保存游戏」使用（否则存下来的会是灰蒙蒙的暂停画面）
-            CaptureGameplayScreenshot();
-            PauseGame();
+            // 先抓一张"没有暂停 UI 遮罩"的干净游玩画面，抓完再弹暂停面板。
+            // CaptureScreenshotAsTexture 必须在帧末（WaitForEndOfFrame）调用：
+            // 直接在 Update 里抓，Unity 往往返回空/全黑纹理，导致存档里没有截图。
+            StartCoroutine(CaptureThenPause());
         }
     }
 
-    // 抓取当前游玩画面 → 编码成 PNG 字节缓存起来（不落盘，点保存时才写）
+    // 先抓图（此时暂停面板还没显示），再暂停
+    System.Collections.IEnumerator CaptureThenPause()
+    {
+        pendingScreenshotBytes = null;
+        yield return new WaitForEndOfFrame();
+
+        try
+        {
+            Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (tex == null)
+            {
+                Debug.LogWarning("[SAVE] 截图纹理为空，本次存档将没有画面");
+            }
+            else
+            {
+                pendingScreenshotBytes = tex.EncodeToPNG();
+                Debug.Log("[SAVE] 抓取游玩画面 " + tex.width + "x" + tex.height
+                          + "，" + pendingScreenshotBytes.Length + " 字节");
+                Destroy(tex);
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[SAVE] 抓取游玩画面失败: " + e.Message);
+        }
+
+        PauseGame();
+    }
+
+    // 兜底：直接从设置面板点保存时现场抓一张（同步，可能带 UI，但至少有图）
     void CaptureGameplayScreenshot()
     {
         pendingScreenshotBytes = null;
@@ -142,7 +171,10 @@ public class GameSettingsAndPause : MonoBehaviour
 
         string sceneName = SceneManager.GetActiveScene().name;
         GameProgress.Instance.SaveSnapshot(pendingScreenshotBytes, sceneName);
-        ShowSaveHint("已保存游玩画面");
+
+        // 直接检查截图文件是否真的写进去了，把结果告诉玩家
+        bool shotOk = GameProgress.Instance.HasScreenshotSave;
+        ShowSaveHint(shotOk ? "已保存游玩画面" : "已存档，但截图失败（看 Console）");
     }
 
     // 短暂显示保存提示（用未缩放时间，暂停时也能走）

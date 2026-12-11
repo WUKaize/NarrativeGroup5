@@ -24,6 +24,7 @@ public class GameProgress : MonoBehaviour
     const string KeySnapScene = "gp_snap_scene"; // 截图存档所在场景（独立于自动检查点）
     const string KeyHasKey = "gp_has_key";       // 是否已拾取走廊里的钥匙（进背包）
     const string KeyAttic3Open = "gp_attic3_open"; // 阁楼（三）的门是否已被钥匙打开过
+    const string KeyAttic3Choice = "gp_attic3_choice"; // 阁楼（三）对峙是否已完成、停在最终选择阶段
 
     // 存档截图：写到持久化目录（各平台可写），文件名固定
     const string ScreenshotFileName = "gp_save_screenshot.png";
@@ -57,6 +58,14 @@ public class GameProgress : MonoBehaviour
     {
         get { return PlayerPrefs.GetInt(KeyAttic3Open, 0) == 1; }
         set { PlayerPrefs.SetInt(KeyAttic3Open, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    // 阁楼（三）对峙剧情是否已读完、停在"保留/抹去"最终选择阶段。
+    // 读档回到 Scene_Attic3 时用它决定是否直接显示两个选择按钮，而不是从头重播残页/独白。
+    public bool attic3ChoiceReady
+    {
+        get { return PlayerPrefs.GetInt(KeyAttic3Choice, 0) == 1; }
+        set { PlayerPrefs.SetInt(KeyAttic3Choice, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
     public bool HasSave
@@ -145,11 +154,16 @@ public class GameProgress : MonoBehaviour
             try
             {
                 File.WriteAllBytes(ScreenshotPath, pngBytes);
+                Debug.Log("[SAVE] 截图已写入 " + pngBytes.Length + " 字节 → " + ScreenshotPath);
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[SAVE] 截图写入失败: " + e.Message);
             }
+        }
+        else
+        {
+            Debug.LogWarning("[SAVE] 没有截图数据（pngBytes 为空），本次只存档点、不存画面");
         }
 
         // 截图存档的地点单独记一份，不受 OnSceneLoaded 自动检查点覆盖
@@ -167,13 +181,23 @@ public class GameProgress : MonoBehaviour
     public Sprite LoadScreenshotSprite()
     {
         string path = ScreenshotPath;
-        if (!File.Exists(path)) return null;
+        if (!File.Exists(path))
+        {
+            Debug.LogWarning("[SAVE] 读取截图：文件不存在 → " + path);
+            return null;
+        }
 
         try
         {
             byte[] data = File.ReadAllBytes(path);
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!tex.LoadImage(data)) { UnityEngine.Object.Destroy(tex); return null; }
+            if (!tex.LoadImage(data))
+            {
+                Debug.LogWarning("[SAVE] 读取截图：LoadImage 失败，" + data.Length + " 字节");
+                UnityEngine.Object.Destroy(tex);
+                return null;
+            }
+            Debug.Log("[SAVE] 读取截图成功 " + tex.width + "x" + tex.height + "（" + data.Length + " 字节）");
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;
             var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
@@ -254,6 +278,7 @@ public class GameProgress : MonoBehaviour
         PlayerPrefs.DeleteKey(KeySnapScene);
         PlayerPrefs.DeleteKey(KeyHasKey);
         PlayerPrefs.DeleteKey(KeyAttic3Open);
+        PlayerPrefs.DeleteKey(KeyAttic3Choice);
         PlayerPrefs.Save();
 
         // 删除旧的存档截图

@@ -57,6 +57,9 @@ public class InventoryManager : MonoBehaviour
         }
         if (bagButton != null) bagButton.SetActive(false);
 
+        // 背包面板：改成点面板本身关闭，并去掉左上角的 ×
+        SetupBagPanelClickToClose();
+
         // 从上一个场景带过来的残页，进场景就先铺好
         RefreshBagUI();
 
@@ -64,8 +67,45 @@ public class InventoryManager : MonoBehaviour
         // 所以这里按存档再藏一次，避免"捡过又出现"
         HideCollectedWorldPages();
 
-        // 已经带着残页进来（跨场景）→ 背包入口直接可用，方便随时查询
+        // 已经带着残页进来（跨场景）→ 自由探索时入口可用。
+        // 一旦打开残页/独白/背包，会由 RefreshBagButton 立即隐藏。
         if (Pages.Count > 0 && bagButton != null) bagButton.SetActive(true);
+    }
+
+    // 背包面板点本身即可关闭（像打开一样点图标→点面板）；去掉左上角 ×
+    void SetupBagPanelClickToClose()
+    {
+        if (bagPanel == null) return;
+
+        Button panelBtn = bagPanel.GetComponent<Button>();
+        if (panelBtn == null) panelBtn = bagPanel.AddComponent<Button>();
+
+        Image panelImg = bagPanel.GetComponent<Image>();
+        if (panelImg != null)
+        {
+            panelImg.raycastTarget = true;
+            panelBtn.targetGraphic = panelImg;
+        }
+
+        panelBtn.onClick.RemoveAllListeners();
+        panelBtn.onClick.AddListener(CloseBag);
+
+        // 隐藏左上角的 ×（递归找，连已隐藏的也算）
+        Transform closeT = FindDeep(bagPanel.transform, "BagClose_Btn");
+        if (closeT != null) closeT.gameObject.SetActive(false);
+    }
+
+    static Transform FindDeep(Transform parent, string name)
+    {
+        if (parent == null) return null;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform child = parent.GetChild(i);
+            if (child.name == name) return child;
+            Transform r = FindDeep(child, name);
+            if (r != null) return r;
+        }
+        return null;
     }
 
     // 拾取时登记（兼容旧的双参数写法）
@@ -93,13 +133,26 @@ public class InventoryManager : MonoBehaviour
         RefreshBagUI();
     }
 
-    // 独白播完后调用：此时才让背包入口出现（背包里至少要有一张残页）
+    // 独白播完后调用：按统一规则刷新背包入口
     public void RevealBagButton()
     {
-        if (Pages.Count > 0 && bagButton != null)
-        {
-            bagButton.SetActive(true);
-        }
+        RefreshBagButton();
+    }
+
+    // 背包入口的统一显隐规则：
+    //   有残页 + 当前没有任何面板打开（残页/独白/背包）→ 显示；否则隐藏。
+    // 这样独白、拾取残页、看背包时右上角都不会出现背包图标，避免重叠。
+    public void RefreshBagButton()
+    {
+        if (bagButton == null) return;
+
+        bool anyPanel = false;
+        DialogueManager dm = FindObjectOfType<DialogueManager>();
+        if (dm != null) anyPanel = dm.IsAnyReadingPanelOpen();
+
+        bool bagOpen = bagPanel != null && bagPanel.activeInHierarchy;
+
+        bagButton.SetActive(Pages.Count > 0 && !anyPanel && !bagOpen);
     }
 
     // 是否已经收集过某张残页（供场景判断"本关是否已经通关"）
@@ -134,9 +187,10 @@ public class InventoryManager : MonoBehaviour
         if (bagPanel != null) bagPanel.SetActive(true);
         RefreshBagUI();
 
-        // 背包面板打开期间：退出按钮属于"外部场景"UI，不该显示
+        // 背包面板打开期间：退出按钮、背包图标都属于"外部场景"UI，不该显示
         DialogueManager dm = FindObjectOfType<DialogueManager>();
         if (dm != null) dm.RefreshExitButton();
+        RefreshBagButton();
 
         Debug.Log("[BAG] 打开背包，已收集 " + Pages.Count + " 张，槽位 " + bagSlots.Count
                   + " 个，临时隐藏未拾取残页 " + hiddenByBag.Count + " 个");
@@ -149,9 +203,10 @@ public class InventoryManager : MonoBehaviour
         if (dimOverlay != null) dimOverlay.SetActive(false);
         RestoreHiddenWorldPages();  // 把刚才临时藏起来的未拾取残页还原
 
-        // 背包关掉后：回到外部场景，恢复退出按钮（若已解锁）
+        // 背包关掉后：回到外部场景，恢复退出按钮（若已解锁）和背包图标
         DialogueManager dm = FindObjectOfType<DialogueManager>();
         if (dm != null) dm.RefreshExitButton();
+        RefreshBagButton();
     }
 
     // 自动收集场景里的残页实体：优先用 Inspector 里填的，没填就找所有带 PageItem 的对象

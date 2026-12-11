@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 using TMPro;
 
 // 结局序列管理器（两段式，都在当前场景内切换，不做 SceneManager.LoadScene）：
@@ -61,8 +62,13 @@ public class EndingPageManager : MonoBehaviour
     public bool stopSceneAudioOnStart = false;                       // 开始播放时停掉 VNManager 原有背景音乐/语音
     public bool stopMusicWhenFinishes = false;                       // 独白打完后是否停止（默认继续循环，作为结尾氛围）
 
+    [Header("游戏结束收尾（独白打完→点击显示提示→再点击回主菜单）")]
+    public string gameOverMessage = "游戏结束";                      // 提示文字
+    public string mainMenuSceneName = "MainMenu";                    // 再点击回到的场景
+    public TMP_FontAsset gameOverFont;                               // 提示字体（留空则用 endingFont）
+
     // ===== 状态 =====
-    private enum Phase { None, EndingPage, FinalScene }
+    private enum Phase { None, EndingPage, FinalScene, GameOver }
     private Phase phase = Phase.None;
     private bool isTyping = false;
     private Coroutine typingCoroutine;
@@ -74,6 +80,7 @@ public class EndingPageManager : MonoBehaviour
     private AudioSource endingAudioSource; // 结局音乐（挂在自己身上，两段共用）
     private bool useScenePage = false;     // 第1段是否使用场景里预置的 UI
     private bool useSceneFinal = false;    // 第2段是否使用场景里预置的 UI
+    private GameObject gameOverRoot;       // 第3段：游戏结束提示（动态创建）
 
     void Awake()
     {
@@ -338,12 +345,65 @@ public class EndingPageManager : MonoBehaviour
             StartTyping(monologueTmp, finalMonologueText);
             Debug.Log("结局序列：第2段最终画面（独白打字中，不可跳过）");
         }
-        else if (phase == Phase.FinalScene && stopMusicWhenFinishes)
+        else if (phase == Phase.FinalScene)
         {
-            // 可选：独白打完后再点一下停止音乐（默认不停，继续循环作为结尾氛围）
-            StopEndingMusic();
+            // 独白打完后，玩家再点一下 → 显示"游戏结束"提示
+            ShowGameOver();
         }
-        // Phase.FinalScene 且 stopMusicWhenFinishes=false：画面定格，音乐继续循环
+        else if (phase == Phase.GameOver)
+        {
+            // 游戏结束提示显示后，再点一下 → 回主菜单
+            ReturnToMainMenu();
+        }
+    }
+
+    // ---------- 第3段：游戏结束提示（独白打完→点击后出现） ----------
+    void ShowGameOver()
+    {
+        phase = Phase.GameOver;
+
+        Canvas canvas = FindObjectOfType<Canvas>();
+        if (canvas == null)
+        {
+            Debug.LogError("EndingPageManager: 找不到 Canvas，无法显示游戏结束提示");
+            return;
+        }
+
+        // 全屏半透明遮罩 + 居中的"游戏结束"文字，盖在最上层
+        gameOverRoot = new GameObject("GameOverOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        gameOverRoot.transform.SetParent(canvas.transform, false);
+        StretchFull(gameOverRoot.GetComponent<RectTransform>());
+        Image overlay = gameOverRoot.GetComponent<Image>();
+        overlay.color = new Color(0f, 0f, 0f, 0.82f);   // 深色遮罩，压住最终画面
+        gameOverRoot.transform.SetAsLastSibling();
+
+        GameObject textGo = new GameObject("GameOverText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        textGo.transform.SetParent(gameOverRoot.transform, false);
+        StretchFull(textGo.GetComponent<RectTransform>());
+        TextMeshProUGUI tmp = textGo.GetComponent<TextMeshProUGUI>();
+        TMP_FontAsset font = gameOverFont != null ? gameOverFont : endingFont;
+        if (font != null) tmp.font = font;              // 关键：中文字体，否则"游戏结束"乱码
+        tmp.text = gameOverMessage;
+        tmp.fontSize = 96f;
+        tmp.color = new Color(1f, 1f, 1f, 1f);
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.raycastTarget = false;
+
+        // 进入游戏结束阶段时按配置停音乐（默认继续循环）
+        if (stopMusicWhenFinishes) StopEndingMusic();
+        Debug.Log("结局序列：游戏结束提示（再点击回主菜单）");
+    }
+
+    void ReturnToMainMenu()
+    {
+        StopEndingMusic();                              // 离开场景前停掉专用音乐
+        if (string.IsNullOrEmpty(mainMenuSceneName))
+        {
+            Debug.LogWarning("EndingPageManager: 主菜单场景名为空，无法返回");
+            return;
+        }
+        Debug.Log("结局序列：返回主菜单 " + mainMenuSceneName);
+        SceneManager.LoadScene(mainMenuSceneName);
     }
 
     // 把 RectTransform 铺满父节点
@@ -378,6 +438,7 @@ public class EndingPageManager : MonoBehaviour
             if (finalSceneRoot != null) finalSceneRoot.SetActive(false);
         }
         else if (finalRoot != null) { Destroy(finalRoot); finalRoot = null; }
+        if (gameOverRoot != null) { Destroy(gameOverRoot); gameOverRoot = null; }
         endingTmp = null;
         monologueTmp = null;
         isTyping = false;

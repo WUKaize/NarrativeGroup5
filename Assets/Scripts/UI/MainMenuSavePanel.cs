@@ -10,7 +10,7 @@ using UnityEngine.UI;
 //  主菜单存档面板（运行时生成 UI，不改场景文件）
 //  -------------------------------------------------------------
 //  · 按「物体名」自动找到主菜单里的按钮并接管点击：
-//      读取存档 → 打开这个面板（显示已收集的残页缩略图 + 正文）
+//      读取存档 → 打开这个面板（显示上次游玩截图 + 存档时间 + 已收集残页）
 //      继续游戏 → 回到存档点（按钮第一次不显示，玩过之后回主菜单才显示）
 //  · 注意：场景里按钮的 OnClick 是空的也没关系，运行时用
 //    button.onClick.AddListener(...) 挂上就行（不进场景序列化）
@@ -29,7 +29,7 @@ public class MainMenuSavePanel : MonoBehaviour
     GameObject panelRoot;
     Transform thumbRow;
     Text bodyText;
-    Text savePointText;
+    Text savePointText;           // 存档时间（截图下方一行）
     Image screenshotImage;        // 上次游玩画面
     Text screenshotPlaceholder;   // 没有截图时的占位文字
     Sprite loadedScreenshotSprite; // 当前显示的截图（Refresh 时先销毁旧的）
@@ -246,14 +246,11 @@ public class MainMenuSavePanel : MonoBehaviour
 
     void RefreshContent()
     {
-        // ---------- 存档地点 + 时间 ----------
+        // ---------- 存档时间（截图下方一行） ----------
         if (savePointText != null)
         {
-            string scene = (GameProgress.Instance != null) ? GameProgress.Instance.SnapshotScene : "";
             string time = (GameProgress.Instance != null) ? GameProgress.Instance.SaveTimeText : "";
-            string where = string.IsNullOrEmpty(scene) ? "无存档" : SceneDisplayName(scene);
-            savePointText.text = "上次游玩：" + where
-                + (string.IsNullOrEmpty(time) ? "" : ("    存档时间：" + time));
+            savePointText.text = string.IsNullOrEmpty(time) ? "" : ("存档时间：" + time);
         }
 
         // ---------- 上次游玩画面截图 ----------
@@ -351,27 +348,28 @@ public class MainMenuSavePanel : MonoBehaviour
         var panel = NewImage(root.transform, "Panel", new Color(0.14f, 0.11f, 0.08f, 0.97f), true);
         Center(panel.rectTransform, new Vector2(960f, 820f));
 
-        NewText(panel.transform, "Title", "读 取 存 档 · 上 次 游 玩", 38, TextAnchor.MiddleCenter,
-            new Vector2(0f, 380f), new Vector2(820f, 56f), new Color(0.93f, 0.85f, 0.7f));
+        NewText(panel.transform, "Title", "读 取 存 档", 38, TextAnchor.MiddleCenter,
+            new Vector2(0f, 385f), new Vector2(820f, 50f), new Color(0.93f, 0.85f, 0.7f));
 
-        savePointText = NewText(panel.transform, "SavePoint", "上次游玩：无存档", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, 330f), new Vector2(860f, 40f), new Color(0.75f, 0.68f, 0.55f));
-
-        // ---------- 上次游玩画面截图 ----------
+        // ---------- 上次游玩画面截图（面板主角） ----------
         var shotGo = new GameObject("Screenshot", typeof(RectTransform), typeof(Image));
         shotGo.transform.SetParent(panel.transform, false);
         var shotRt = shotGo.GetComponent<RectTransform>();
         shotRt.anchorMin = new Vector2(0.5f, 0.5f);
         shotRt.anchorMax = new Vector2(0.5f, 0.5f);
         shotRt.pivot = new Vector2(0.5f, 0.5f);
-        shotRt.sizeDelta = new Vector2(820f, 300f);
-        shotRt.anchoredPosition = new Vector2(0f, 150f);
+        shotRt.sizeDelta = new Vector2(820f, 330f);
+        shotRt.anchoredPosition = new Vector2(0f, 180f);
         screenshotImage = shotGo.GetComponent<Image>();
         screenshotImage.color = new Color(0.28f, 0.23f, 0.18f, 0.55f);
         screenshotImage.raycastTarget = false;
         screenshotPlaceholder = NewText(shotGo.transform, "NoScreenshot", "暂 无 存 档 画 面\n\n在游戏中按 ESC → 保存游戏",
-            26, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(760f, 240f), new Color(0.72f, 0.66f, 0.55f));
+            26, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(760f, 280f), new Color(0.72f, 0.66f, 0.55f));
         screenshotPlaceholder.gameObject.SetActive(true);
+
+        // ---------- 存档时间（截图下方一行） ----------
+        savePointText = NewText(panel.transform, "SaveTime", "", 24, TextAnchor.MiddleCenter,
+            new Vector2(0f, -10f), new Vector2(820f, 36f), new Color(0.86f, 0.78f, 0.62f));
 
         // ---------- 已收集残页 ----------
         var row = new GameObject("ThumbRow", typeof(RectTransform));
@@ -381,7 +379,7 @@ public class MainMenuSavePanel : MonoBehaviour
         rowRt.anchorMax = new Vector2(0.5f, 0.5f);
         rowRt.pivot = new Vector2(0.5f, 0.5f);
         rowRt.sizeDelta = new Vector2(900f, 150f);
-        rowRt.anchoredPosition = new Vector2(0f, -75f);
+        rowRt.anchoredPosition = new Vector2(0f, -110f);
         thumbRow = row.transform;
 
         var bodyGo = new GameObject("BodyText", typeof(RectTransform), typeof(Text));
@@ -391,7 +389,7 @@ public class MainMenuSavePanel : MonoBehaviour
         bodyRt.anchorMax = new Vector2(0.5f, 0.5f);
         bodyRt.pivot = new Vector2(0.5f, 0.5f);
         bodyRt.sizeDelta = new Vector2(860f, 90f);
-        bodyRt.anchoredPosition = new Vector2(0f, -210f);
+        bodyRt.anchoredPosition = new Vector2(0f, -240f);
 
         bodyText = bodyGo.GetComponent<Text>();
         bodyText.font = GetFont();
@@ -403,26 +401,13 @@ public class MainMenuSavePanel : MonoBehaviour
         bodyText.raycastTarget = false;
         bodyText.text = "还没有收集到任何残页。";
 
-        NewButton(panel.transform, "ContinueBtn", "回 到 上 次 游 玩", new Vector2(-180f, -330f), new Vector2(340f, 64f),
+        NewButton(panel.transform, "ContinueBtn", "回 到 上 次 游 玩", new Vector2(-180f, -340f), new Vector2(340f, 64f),
             new Color(0.55f, 0.42f, 0.26f), ContinueGame);
 
-        NewButton(panel.transform, "CloseBtn", "关 闭", new Vector2(180f, -330f), new Vector2(300f, 64f),
+        NewButton(panel.transform, "CloseBtn", "关 闭", new Vector2(180f, -340f), new Vector2(300f, 64f),
             new Color(0.32f, 0.24f, 0.18f), ClosePanel);
 
         panelRoot.SetActive(false);
-    }
-
-    // ---------------- 场景中文名 ----------------
-    static string SceneDisplayName(string sceneName)
-    {
-        if (sceneName == "Scene_Attic") return "阁楼 · 第一幕";
-        if (sceneName == "Scene_Attic2") return "阁楼 · 第二幕";
-        if (sceneName == "Scene_Attic3") return "阁楼 · 第三幕";
-        if (sceneName == "corridor") return "走廊";
-        if (sceneName == "Keep") return "结局 · 保留";
-        if (sceneName == "Erase") return "结局 · 抹去";
-        if (sceneName == "DialogScene2") return "对话";
-        return sceneName;
     }
 
     // ---------------- UI 小工具 ----------------

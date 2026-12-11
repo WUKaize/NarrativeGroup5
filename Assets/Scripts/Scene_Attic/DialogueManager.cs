@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine.SceneManagement;
 using TMPro;
@@ -185,6 +186,20 @@ public class DialogueManager : MonoBehaviour
         return false;
     }
 
+    // 供 InventoryManager 判断"当前是否正在看残页/独白/背包"，决定背包图标该不该显示
+    public bool IsAnyReadingPanelOpen()
+    {
+        return IsReadingPanelOpen();
+    }
+
+    // 直接显示/隐藏背包图标（面板打开瞬间用，此时 ShowCurrentLine 还没设 active）
+    void SetBagButtonVisible(bool visible)
+    {
+        if (InventoryManager.Instance == null) return;
+        GameObject btn = InventoryManager.Instance.bagButton;
+        if (btn != null) btn.SetActive(visible);
+    }
+
     // 退出按钮只在"外部场景"显示：打开背包、看残页、看独白时一律隐藏，
     // 关掉面板后再恢复。供 InventoryManager 打开/关闭背包时调用。
     public void RefreshExitButton()
@@ -207,8 +222,11 @@ public class DialogueManager : MonoBehaviour
         exitAllowedInWorld = inv != null && inv.AllWorldPagesCollected();
         RefreshExitButton();
 
-        // 有存档残页时背包入口直接可用（Awake 里已处理一次，这里再确认一次更稳）
-        if (inv != null) inv.RevealBagButton();
+        // 有存档残页时按统一规则判定背包入口：
+        // 从走廊回来、本场景残页已捡完 → 无面板打开 → 显示；
+        // 本场景还有残页要捡 → 也显示（自由探索状态，玩家可随时查已收集的残页）。
+        // 关键：只要随后触发拾取残页/独白，OpenPageSequence 会立刻把它隐藏。
+        if (inv != null) inv.RefreshBagButton();
     }
 
     // 场景里点小残页：完整序列（残页 + 独白）
@@ -219,6 +237,8 @@ public class DialogueManager : MonoBehaviour
         index = 0;
         if (exitButton != null) exitButton.SetActive(false);
         if (dimOverlay != null) dimOverlay.SetActive(true);
+        // 拾取残页对话期间：背包图标属于"外部场景"UI，强制隐藏，避免和独白/继续重叠
+        SetBagButtonVisible(false);
         ShowCurrentLine();
     }
 
@@ -232,6 +252,8 @@ public class DialogueManager : MonoBehaviour
         index = 0;
         if (exitButton != null) exitButton.SetActive(false);
         if (dimOverlay != null) dimOverlay.SetActive(true);
+        // 看背包残页期间也强制隐藏背包图标
+        SetBagButtonVisible(false);
         ShowCurrentLine();
     }
 
@@ -354,6 +376,38 @@ public class DialogueManager : MonoBehaviour
         if (InventoryManager.Instance != null)
         {
             InventoryManager.Instance.RevealBagButton();
+        }
+
+        // ===== 阶段五：最后一张残页(Page_03)的独白播完后，启动双人揭示对峙 =====
+        // 只在 Scene_Attic3、且本场景所有残页都已捡完时触发（背包回看不触发）。
+        // 对峙管理器是运行时自动创建的，可能比本脚本 Start 晚一帧，故用协程等一帧再找。
+        if (gameObject.scene.name == "Scene_Attic3")
+        {
+            InventoryManager inv = InventoryManager.Instance;
+            bool allCollected = inv != null && inv.AllWorldPagesCollected();
+            if (allCollected)
+            {
+                // 对峙马上开始，先把刚显示的退出按钮按回去，避免闪一帧
+                if (exitButton != null) exitButton.SetActive(false);
+                StartCoroutine(TriggerConfrontationNextFrame());
+            }
+        }
+    }
+
+    // 等一帧再找对峙管理器并触发，避免运行时对象还没创建好的时序问题
+    IEnumerator TriggerConfrontationNextFrame()
+    {
+        yield return null;
+        // 用静态引用取实例（EnsureInstance 兜底创建），不用 FindObjectOfType——
+        // 后者只找 active 对象，运行时对象在某些时序下会漏掉。
+        Attic3ConfrontationDialogue confrontation = Attic3ConfrontationDialogue.EnsureInstance();
+        if (confrontation != null)
+        {
+            confrontation.BeginConfrontation();
+        }
+        else
+        {
+            Debug.LogWarning("[阶段五] 无法创建 Attic3ConfrontationDialogue，对峙未开始");
         }
     }
 
